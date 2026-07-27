@@ -1,0 +1,147 @@
+kind: List
+apiVersion: v1
+items:
+- apiVersion: v1
+  kind: Namespace
+  metadata:
+    name: ldap-sync-job
+    annotations:
+      openshift.io/node-selector: ""
+      openshift.io/description: ""
+      openshift.io/display-name: "LDAP Group Syncronization Job"
+- apiVersion: v1
+  data:
+    ldap-group-sync.yaml: |
+      kind: LDAPSyncConfig
+      apiVersion: v1
+      url: "ldap://10.30.6.13:389"
+      insecure: true
+      bindDN: "CN=svc_openshift,OU=Servicos,DC=example,DC=local"
+      bindPassword:
+        file: "/etc/secrets/bind_password"
+      rfc2307:
+        groupsQuery:
+          baseDN: "OU=ocppr,DC=example,DC=local"
+          scope: "sub"
+          derefAliases: "never"
+          filter: "(objectclass=group)"
+          pageSize: 0
+        groupUIDAttribute: "distinguishedName"
+        groupNameAttributes: ["cn"]
+        groupMembershipAttributes: ["member"]
+        usersQuery:
+          baseDN: "DC=example,DC=local"
+          scope: "sub"
+          derefAliases: "never"
+          pageSize: 0
+        userNameAttributes: ["sAMAccountName"]
+        userUIDAttribute: "dn"
+        tolerateMemberNotFoundErrors: true
+        tolerateMemberOutOfScopeErrors: true
+    whitelist.txt: ''
+  kind: ConfigMap
+  metadata:
+    labels:
+      template: cronjob-ldap-group-sync
+    name: ldap-config
+    namespace: ldap-sync-job
+- apiVersion: v1
+  kind: Secret
+  metadata:
+    labels:
+      template: cronjob-ldap-group-sync
+    name: ldap-bind-password
+    namespace: ldap-sync-job
+  stringData:
+    bind_password: "{{ ldap_bind_password }}"
+  type: Opaque
+- apiVersion: authorization.openshift.io/v1
+  kind: ClusterRole
+  metadata:
+    labels:
+      template: cronjob-ldap-group-sync
+    name: ldap-group-syncer
+    namespace: ldap-sync-job
+  rules:
+  - apiGroups:
+    - ''
+    - user.openshift.io
+    resources:
+    - groups
+    verbs:
+    - get
+    - list
+    - create
+    - update
+- apiVersion: authorization.openshift.io/v1
+  groupNames:
+  kind: ClusterRoleBinding
+  metadata:
+    labels:
+      template: cronjob-ldap-group-sync
+    name: system:ldap-group-syncers
+  roleRef:
+    name: ldap-group-syncer
+  subjects:
+  - kind: ServiceAccount
+    name: ldap-group-syncer
+  userNames:
+  - system:serviceaccount:ldap-sync-job:ldap-group-syncer
+- apiVersion: v1
+  kind: ServiceAccount
+  metadata:
+    labels:
+      template: cronjob-ldap-group-sync
+    name: ldap-group-syncer
+    namespace: ldap-sync-job
+- apiVersion: batch/v1
+  kind: Job
+  metadata:
+    annotations:
+    labels:
+      job-name: first-sync-job
+    name: first-sync-job
+    namespace: ldap-sync-job
+  spec:
+    backoffLimit: 0
+    completions: 1
+    parallelism: 1
+    template:
+      metadata:
+        labels:
+          job-name: first-sync-job
+      spec:
+        activeDeadlineSeconds: 500
+        containers:
+        - command:
+          - /bin/bash
+          - -c
+          - oc adm groups sync --sync-config=/etc/config/ldap-group-sync.yaml --confirm
+            $([ -s /etc/config/whitelist.txt ] && echo --whitelist=/etc/config/whitelist.txt)
+          image: registry.redhat.io/openshift4/ose-cli:latest
+          imagePullPolicy: IfNotPresent
+          name: cronjob-ldap-group-sync
+          resources: {}
+          terminationMessagePath: /dev/termination-log
+          terminationMessagePolicy: File
+          volumeMounts:
+          - mountPath: /etc/config
+            name: ldap-sync-volume
+          - mountPath: /etc/secrets
+            name: ldap-bind-password
+        dnsPolicy: ClusterFirst
+        restartPolicy: Never
+        schedulerName: default-scheduler
+        securityContext: {}
+        serviceAccount: ldap-group-syncer
+        serviceAccountName: ldap-group-syncer
+        terminationGracePeriodSeconds: 30
+        volumes:
+        - configMap:
+            defaultMode: 420
+            name: ldap-config
+          name: ldap-sync-volume
+        - name: ldap-bind-password
+          secret:
+            defaultMode: 420
+            secretName: ldap-bind-password

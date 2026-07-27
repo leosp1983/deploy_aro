@@ -1,0 +1,24 @@
+---
+# Copie para group_vars/all.yml e preencha com valores reais.
+# Depois, proteja-o com: ansible-vault encrypt group_vars/all.yml
+
+# Azure - service principal usado para az login (deploy do ARO)
+spu: "coloque-aqui-o-client-id-do-service-principal"
+spp: "coloque-aqui-o-client-secret-do-service-principal"
+tenant: "coloque-aqui-o-tenant-id-do-azure"
+
+# OpenShift - conta admin criada no cluster (alem da kubeadmin, que e removida)
+userocp: "coloque-aqui-o-usuario-admin-do-ocp"
+passocp: "coloque-aqui-a-senha-do-usuario-admin-do-ocp"
+
+# Active Directory - usado para registrar os registros DNS do cluster
+userad: "coloque-aqui-o-usuario-do-ad"
+passad: "coloque-aqui-a-senha-do-ad"
+
+tower_user_name: "coloque-aqui-o-usuario-do-aap"
+
+# LDAP - usado no OAuth do OpenShift e no job de sync de grupos
+ldap_bind_password: "coloque-aqui-a-senha-de-bind-do-ldap"
+
+# Hash bcrypt (formato htpasswd, sem o "admin:" na frente) do usuario admin local
+htpasswd_admin_hash: "coloque-aqui-o-hash-bcrypt-do-htpasswd"

@@ -1,0 +1,41 @@
+---
+- hosts: localhost
+  gather_facts: no
+  environment:
+    no_proxy: "example.local"
+
+  tasks:
+  
+  - name: criando resource group "{{rgname}}"
+    include_role:
+      name: rgcreate
+    when: estado == "create"
+  
+  - name: deletando resource group "{{rgname}}"
+    include_role:
+      name: rgdelete
+    when: estado == "delete"
+
+  - name: criando app e service principal
+    include_role:
+      name: appsp
+    when: estado == "create"
+
+  - name: Criando o cluster
+    include_role:
+      name: aro
+    vars:
+      appsp: 
+        - "{{ clientid.app_id }}"
+        - "{{ pwd_alias }}"
+    when: estado == "create"
+
+  - name: criando dns
+    include_role:
+      name: dns
+    when: estado == "create"
+  
+  - name: configurando ad
+    include_role:
+      name: ad
+    when: estado == "create"

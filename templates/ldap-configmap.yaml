@@ -1,0 +1,36 @@
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  name: ldap-config
+  namespace: ldap-sync-job
+  labels:
+    template: cronjob-ldap-group-sync
+data:
+  ldap-group-sync.yaml: |
+    kind: LDAPSyncConfig
+    apiVersion: v1
+    url: "ldap://10.30.6.13:389"
+    insecure: true
+    bindDN: "CN=svc_openshift,OU=Servicos,DC=example,DC=local"
+    bindPassword:
+      file: "/etc/secrets/bind_password"
+    rfc2307:
+      groupsQuery:
+        baseDN: "OU=ocppr,DC=example,DC=local"
+        scope: "sub"
+        derefAliases: "never"
+        filter: "(objectclass=group)"
+        pageSize: 0
+      groupUIDAttribute: "distinguishedName"
+      groupNameAttributes: ["cn"]
+      groupMembershipAttributes: ["member"]
+      usersQuery:
+        baseDN: "DC=example,DC=local"
+        scope: "sub"
+        derefAliases: "never"
+        pageSize: 0
+      userNameAttributes: ["sAMAccountName"]
+      userUIDAttribute: "dn"
+      tolerateMemberNotFoundErrors: true
+      tolerateMemberOutOfScopeErrors: true
+  whitelist.txt: ''

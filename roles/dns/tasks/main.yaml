@@ -1,0 +1,47 @@
+- name: Logando no azure
+  ansible.builtin.command: az login --service-principal -u "{{spu}}" -p "{{spp}}" --tenant "{{tenant}}"
+
+- name: Show ingressProfiles
+  ansible.builtin.command: az aro show --subscription 00000000-0000-0000-0000-000000000001 \
+    --resource-group {{rgname}} --name {{clustername}} --query "ingressProfiles[0].ip" -o tsv
+  register: aroclusterconsole
+
+- name: Show apiserverProfile
+  ansible.builtin.command: az aro show --subscription 00000000-0000-0000-0000-000000000001 \
+    --resource-group {{rgname}} --name {{clustername}} --query "apiserverProfile.ip" -o tsv
+  register: aroclusterapi
+
+- name: Registrando console do dns
+  community.windows.win_dns_record:
+    name: "*.apps.{{clustername}}"
+    type: "A"
+    value: "{{aroclusterconsole.stdout}}"
+    zone: "example.local"
+  vars:
+    ansible_connection: winrm
+    ansible_host: adserver1.example.local
+    ansible_winrm_user: "{{userad}}"
+    ansible_winrm_password: "{{passad}}"
+    ansible_winrm_port: 5985
+    ansible_winrm_transport: "kerberos"
+    ansible_winrm_server_cert_validation: ignore
+  ignore_errors: true
+
+- name: Registrando api no dns
+  community.windows.win_dns_record:
+    name: "api.{{clustername}}"
+    type: "A"
+    value: "{{aroclusterapi.stdout}}"
+    zone: "example.local"
+  vars:
+    ansible_connection: winrm
+    ansible_host: adserver1.example.local
+    ansible_winrm_user: "{{userad}}"
+    ansible_winrm_password: "{{passad}}"
+    ansible_winrm_port: 5985
+    ansible_winrm_transport: "kerberos"
+    ansible_winrm_server_cert_validation: ignore
+  ignore_errors: true
+
+- name: Fazendo logout Azure
+  ansible.builtin.command: az logout

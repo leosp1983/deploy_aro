@@ -1,0 +1,7 @@
+- name: Deletando o resource group {{rgname}}
+  azure.azcollection.azure_rm_resourcegroup:
+    name: "{{rgname}}"
+    subscription_id: "00000000-0000-0000-0000-000000000001"
+    tenant: "{{tenant}}"
+    state: absent
+    force_delete_nonempty: true

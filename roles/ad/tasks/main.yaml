@@ -1,0 +1,100 @@
+- name: Coletando a URL da API do ARO
+  ansible.builtin.shell: ping console-openshift-console.apps.{{clustername}} -c 1
+  register: ping_console
+  until: ping_console.stdout.find("bytes") != -1
+  retries: 60
+  delay: 60
+  ignore_errors: true
+
+- name: Logando no azure
+  ansible.builtin.command: az login --service-principal -u "{{spu}}" -p "{{spp}}" --tenant "{{tenant}}"
+
+- name: Coletando as credenciais padrão do ARO
+  ansible.builtin.shell: az aro list-credentials --subscription 00000000-0000-0000-0000-000000000001 \
+    --name {{clustername}} --resource-group {{rgname}} | grep kubeadminPassword | awk -F\" '{print $4}'
+  register: pass_aro
+
+- name: Coletando a URL da API do ARO
+  ansible.builtin.shell: az aro show --subscription 00000000-0000-0000-0000-000000000001 \
+    --resource-group {{rgname}} --name {{clustername}} --query "apiserverProfile.url" -o tsv
+  register: api_aro
+  
+- name: Logando no ARO via ansible
+  community.okd.openshift_auth:
+    host: "{{api_aro.stdout}}"
+    username: "kubeadmin"
+    password: "{{pass_aro.stdout}}"
+    validate_certs: false
+  register: openshift_auth_results
+
+- name: Logando no ARO via shell
+  ansible.builtin.shell: oc login --token={{openshift_auth_results.openshift_auth.api_key}} \
+    --server={{api_aro.stdout}} --insecure-skip-tls-verify=true
+
+- name: Criando/configurando secrets, namespace, configmap, Job e oauth
+  kubernetes.core.k8s:
+    host: "{{api_aro.stdout}}"
+    api_key: "{{openshift_auth_results.openshift_auth.api_key}}"
+    validate_certs: false
+    api_version: v1
+    template: "{{item}}"
+    state: present
+  with_items:
+    - ldap-sync.yaml
+    - ldap-secret-bind.yaml
+    - ldap-secret-htpass-secret.yaml
+    - ldap-configmap.yaml
+    - ldap-oauth.yaml
+
+- name: Coletando o nome do pod do primeiro sync do ldap
+  ansible.builtin.shell: oc get pods -n ldap-sync-job | grep -v NAME | awk '{print $1}'
+  register: pod_name
+
+- name: Aguardando o sync completo do ldap
+  ansible.builtin.shell: oc get pod {{pod_name.stdout}} -n ldap-sync-job -o jsonpath='{.status.phase}'
+  register: pod_status
+  until: pod_status.stdout == "Succeeded"
+  retries: 60
+  delay: 60
+
+- ansible.builtin.pause:
+    minutes: 1
+
+- name: Aguardando a atualização do cluster operator do oauth
+  ansible.builtin.shell: oc get clusteroperator authentication -o jsonpath='{.status.conditions[?(@.type=="Progressing")].status}'
+  register: operator_condition_status
+  until: operator_condition_status.stdout == "False"
+  retries: 60
+  delay: 60
+
+- name: Ajustando as permissões cluster admin do user admin e do grupo do AD GRP-OCPPR-CLUSTER-ADMIN
+  ansible.builtin.shell: "{{item}}"
+  loop:
+    - oc adm policy add-cluster-role-to-user cluster-admin admin
+    - oc adm policy add-cluster-role-to-group cluster-admin GRP-OCPPR-CLUSTER-ADMIN
+
+- name: Fazendo logout do ARO via ansible (conta default kubeadmin)
+  community.okd.openshift_auth:
+    host: "{{api_aro.stdout}}"
+    api_key: "{{openshift_auth_results.openshift_auth.api_key}}"
+    validate_certs: false
+    state: absent
+  ignore_errors: true
+    
+- name: Fazendo logout do ARO via shell (conta default kubeadmin)
+  ansible.builtin.shell: oc logout || /bin/true
+  
+- name: Logando no ARO  via ansible (conta admin)
+  community.okd.openshift_auth:
+    host: "{{api_aro.stdout}}"
+    username: "{{userocp}}"
+    password: "{{passocp}}"
+    validate_certs: false
+  register: openshift_auth_admin
+
+- name: Logando no ARO via shell (conta admin)
+  ansible.builtin.shell: oc login --token={{openshift_auth_admin.openshift_auth.api_key}} \
+    --server={{api_aro.stdout}} --insecure-skip-tls-verify=true
+
+- name: Deletando conta default kubeadmin
+  ansible.builtin.shell: oc delete secret kubeadmin -n kube-system

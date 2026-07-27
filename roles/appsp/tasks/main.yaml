@@ -1,0 +1,53 @@
+- set_fact:
+    aroapp: "{{lookup('password', '/dev/null chars=digits length=13')}}"
+
+- name: Criando aplicação
+  azure.azcollection.azure_rm_adapplication:
+    tenant: "{{tenant}}"
+    subscription_id: "00000000-0000-0000-0000-000000000001"
+    display_name: aro-app-{{aroapp}}
+    available_to_other_tenants: true
+    state: present
+  register: clientid
+
+- ansible.builtin.pause:
+    seconds: 15
+
+- name: Criando service principal
+  azure.azcollection.azure_rm_adserviceprincipal:
+    app_id: "{{clientid.app_id}}"
+    subscription_id: "00000000-0000-0000-0000-000000000001"
+    tenant: "{{tenant}}"
+    state: present
+  register: objectid
+
+- ansible.builtin.pause:
+    seconds: 15
+
+- set_fact:
+    pwd_alias: "{{lookup('password', '/dev/null chars=digits,ascii_letters,ascii_lowercase,ascii_uppercase,punctuation length=40')}}"
+
+- name: Criando password do service principal
+  azure.azcollection.azure_rm_adpassword:
+    app_id: "{{clientid.app_id}}"
+    value: "{{pwd_alias}}"
+    subscription_id: "00000000-0000-0000-0000-000000000001"
+    tenant: "{{tenant}}"
+    state: present
+
+- ansible.builtin.pause:
+    seconds: 15
+
+- name: Criando role assignment Contributor
+  azure.azcollection.azure_rm_roleassignment:
+    scope: "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/RG-Network/providers/Microsoft.Network/virtualNetworks/vnet-aro"
+    assignee_object_id: "{{objectid.object_id}}"
+    role_definition_id:
+      "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Authorization/roleDefinitions/b24988ac-6180-42a0-ab88-20f7382dd24c"
+
+- name: Criando role assignment Network Contributor
+  azure.azcollection.azure_rm_roleassignment:
+    scope: "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/RG-Network/providers/Microsoft.Network/virtualNetworks/vnet-aro"
+    assignee_object_id: "{{objectid.object_id}}"
+    role_definition_id:
+      "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Authorization/roleDefinitions/4d97b98b-1d4f-4787-a291-c67834d212e7"

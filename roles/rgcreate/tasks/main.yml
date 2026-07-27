@@ -1,0 +1,14 @@
+- name: Criando o resource group {{rgname}}
+  azure.azcollection.azure_rm_resourcegroup:
+    name: "{{rgname}}"
+    subscription_id: "00000000-0000-0000-0000-000000000001"
+    tenant: "{{tenant}}"
+    location: "brazilsouth"
+    state: present
+    tags:
+      Owner: "DevOps"
+      OwnerEmail: "ld-equipe-devops@example.com"
+      Project: "ARO"
+      Environment: "PRD"
+      Region: "brazilsouth"
+      Created-by: "{{tower_user_name}}"
